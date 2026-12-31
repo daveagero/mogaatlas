@@ -141,7 +141,13 @@ h1.wordmark span{color:var(--gold)}
 .cloud-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .cloud-actions button{min-height:40px;flex:1}
 #cloudStatus{font-size:12px;min-height:18px;color:#b4d1e8}
-</style>
+
+#publicProfileControls{margin-top:12px;padding:10px;border:1px solid var(--line,#345);border-radius:12px}
+#publicProfileControls .public-toggle{display:flex;align-items:center;gap:8px}
+#publicProfileControls .public-toggle input{width:18px;height:18px}
+#publicProfileControls .public-help{font-size:.88rem;line-height:1.45;opacity:.85}
+#cloudResetPassword{font-size:.9rem}
+\n</style>
 </head>
 <body>
 <header><div class="header-inner">
@@ -194,8 +200,17 @@ h1.wordmark span{color:var(--gold)}
    <button type="button" class="clear" id="cloudSignUp">Create account</button>
    <button type="button" class="clear" id="cloudSignIn">Log in</button>
   </div>
-  <div class="cloud-actions"><button type="button" class="clear" id="cloudSignOut" hidden>Log out</button></div>
-  <p>Guest progress stays on this device. Create an account to back it up and sync it across devices.</p>
+  <div class="cloud-actions">
+   <button type="button" class="clear" id="cloudResetPassword">Forgot password?</button>
+   <button type="button" class="clear" id="cloudSignOut" hidden>Log out</button>
+  </div>
+  <div id="publicProfileControls" hidden>
+   <label class="public-toggle"><input type="checkbox" id="profilePublic"> Make my player profile public</label>
+   <label class="public-toggle"><input type="checkbox" id="shareCollection"> Share my caught Moga collection publicly</label>
+   <p class="public-help">Your email is never shared. Your caught collection is private unless you enable its separate sharing option. Public profile details include your player name, favorite Moga, About me, accent color and profile picture.</p>
+   <div class="cloud-actions"><button type="button" class="clear" id="copyPublicProfile" hidden>Copy public profile link</button></div>
+  </div>
+  <p id="cloudHelp">Guest mode: progress is saved in this browser. Create an account to back it up and sync it across devices.</p>
  </section>
  <div class="p-backup"><button type="button" class="clear" id="exportBtn">Export backup</button><label class="clear">Import backup<input type="file" id="importFile" accept=".json,application/json" hidden></label></div>
  <div class="p-actions"><button type="button" class="clear" id="pCancel">Cancel</button><button type="button" class="clear" id="pSave">Save profile</button></div>
@@ -282,6 +297,7 @@ function setupProfile(){
  $('profileBtn').addEventListener('click',()=>{
   pic=p.pic||'';preview();$('pFile').value='';$('pNote').textContent='';
   $('pName').value=p.name||'';$('pFav').value=p.fav||'';$('pBio').value=p.bio||'';$('pColor').value=p.color||'#ffd166';
+  $('profilePublic').checked=!!p.isPublic;$('shareCollection').checked=!!p.shareCollection;
   const all=[...new Set(allData.flatMap(x=>x.all))];
   $('pStats').textContent='';
   ['training','beginner','common','uncommon','rare','super-rare','epic','legendary'].forEach(r=>{
@@ -301,7 +317,7 @@ function setupProfile(){
  });
  $('pCancel').addEventListener('click',()=>box.close());
  $('pSave').addEventListener('click',()=>{
-  p={name:$('pName').value.trim(),fav:$('pFav').value.trim(),bio:$('pBio').value.trim(),color:$('pColor').value,pic};
+  p={name:$('pName').value.trim(),fav:$('pFav').value.trim(),bio:$('pBio').value.trim(),color:$('pColor').value,pic,isPublic:$('profilePublic').checked,shareCollection:$('shareCollection').checked && $('profilePublic').checked};
   apply();
   try{localStorage.setItem(KEY,JSON.stringify(p));window.dispatchEvent(new Event('mg-data-changed'));box.close()}catch(e){$('pNote').textContent='This view cannot save your profile. Open the file in your browser.'}
  });
@@ -354,11 +370,10 @@ function render(q){
 }
 init();
 </script>
-<!-- Supabase client. Add your project URL and anon/publishable key in the configuration below. -->
+<!-- Supabase client -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 (() => {
-  // SETUP REQUIRED: replace both placeholders with values from Supabase > Project Settings > API.
   const SUPABASE_URL = 'https://hxahhibkxtqvtnzibapl.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_25vGwmkF8MzsSOMwHmDKpA_bZrStFQ_';
   const statusEl = document.getElementById('cloudStatus');
@@ -367,11 +382,20 @@ init();
   const signUpBtn = document.getElementById('cloudSignUp');
   const signInBtn = document.getElementById('cloudSignIn');
   const signOutBtn = document.getElementById('cloudSignOut');
-  let supabase = null;
-  let currentUser = null;
-  let saveTimer = null;
-  const configured = SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('YOUR_') && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('YOUR_');
-  const status = (message, error=false) => { statusEl.textContent = message; statusEl.style.color = error ? '#ff8cae' : '#b4d1e8'; };
+  const resetBtn = document.getElementById('cloudResetPassword');
+  const accountControls = document.getElementById('publicProfileControls');
+  const publicToggle = document.getElementById('profilePublic');
+  const copyPublicBtn = document.getElementById('copyPublicProfile');
+  const shareCollectionToggle = document.getElementById('shareCollection');
+  const cloudHelp = document.getElementById('cloudHelp');
+  const siteUrl = 'https://daveagero.github.io/mogaatlas/';
+  let supabase = null, currentUser = null, saveTimer = null, saving = false, saveAgain = false;
+  let suppressReload = false;
+  const configured = SUPABASE_URL.startsWith('https://') && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('YOUR_');
+  const status = (message, error=false) => {
+    statusEl.textContent = message;
+    statusEl.style.color = error ? '#ff8cae' : '#b4d1e8';
+  };
   const getLocalData = () => {
     let caughtList = [], profile = {};
     try { caughtList = JSON.parse(localStorage.getItem('mg-caught') || '[]'); } catch (_) {}
@@ -381,13 +405,9 @@ init();
   const setLocalData = data => {
     const current = getLocalData();
     const validCaught = Array.isArray(data.caught) ? data.caught : [];
-    // Merge collections so logging in never silently removes guest progress.
     localStorage.setItem('mg-caught', JSON.stringify([...new Set([...current.caught, ...validCaught])]));
     const cloudProfile = data.profile && typeof data.profile === 'object' ? data.profile : {};
-    const localProfile = current.profile;
-    const profile = Object.keys(cloudProfile).length ? { ...localProfile, ...cloudProfile } : localProfile;
-    localStorage.setItem('mg-profile', JSON.stringify(profile));
-    // Refresh the existing atlas UI from its saved local data.
+    localStorage.setItem('mg-profile', JSON.stringify(Object.keys(cloudProfile).length ? { ...current.profile, ...cloudProfile } : current.profile));
     window.location.reload();
   };
   const refreshAccountUI = () => {
@@ -395,21 +415,66 @@ init();
     signUpBtn.hidden = loggedIn;
     signInBtn.hidden = loggedIn;
     signOutBtn.hidden = !loggedIn;
+    resetBtn.hidden = loggedIn;
     emailEl.hidden = loggedIn;
     passwordEl.hidden = loggedIn;
-    status(loggedIn ? `Cloud sync enabled for ${currentUser.email || 'your account'}.` : (configured ? 'Guest mode — progress is saved in this browser only.' : 'Cloud saving is not configured yet. Guest saving and backups still work.'));
+    accountControls.hidden = !loggedIn;
+    cloudHelp.textContent = loggedIn
+      ? 'Your collection and profile are backed up to your account and sync automatically.'
+      : 'Guest mode: progress is saved in this browser. Create an account to back it up and sync it across devices.';
+    if (loggedIn) {
+      const p = getLocalData().profile;
+      publicToggle.checked = !!p.isPublic;
+      copyPublicBtn.hidden = !p.isPublic;
+      shareCollectionToggle.disabled = !p.isPublic;
+      shareCollectionToggle.checked = !!p.shareCollection;
+    }
+    status(loggedIn ? `Cloud sync enabled for ${currentUser.email || 'your account'}.` : 'Guest mode — progress is saved in this browser only.');
+  };
+  const savePublicProfile = async profile => {
+    if (!currentUser || !supabase) return;
+    if (!profile.isPublic) {
+      const { error } = await supabase.from('public_profiles').delete().eq('user_id', currentUser.id);
+      if (error) status(`Could not make profile private: ${error.message}`, true);
+      else copyPublicBtn.hidden = true;
+      return;
+    }
+    const publicData = {
+      user_id: currentUser.id,
+      display_name: profile.name || 'Monster Galaxy Player',
+      favorite_moga: profile.fav || '',
+      about_me: profile.bio || '',
+      accent_color: profile.color || '#ffd166',
+      avatar_data: /^data:image\//.test(profile.pic || '') ? profile.pic : '',
+      share_collection: !!profile.shareCollection,
+      caught_mogas: profile.shareCollection ? getLocalData().caught : [],
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await supabase.from('public_profiles').upsert(publicData, { onConflict: 'user_id' });
+    if (error) status(`Cloud save worked, but public profile update failed: ${error.message}`, true);
+    else copyPublicBtn.hidden = false;
   };
   const saveCloud = async () => {
     if (!currentUser || !supabase) return;
+    if (saving) { saveAgain = true; return; }
+    saving = true;
     const data = getLocalData();
-    const { error } = await supabase.from('player_saves').upsert({ user_id: currentUser.id, caught: data.caught, profile: data.profile, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    const { error } = await supabase.from('player_saves').upsert({
+      user_id: currentUser.id, caught: data.caught, profile: data.profile, updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
     if (error) status(`Cloud save error: ${error.message}`, true);
-    else status(`Cloud sync enabled for ${currentUser.email || 'your account'} · saved just now.`);
+    else {
+      await savePublicProfile(data.profile);
+      status(`Cloud sync enabled for ${currentUser.email || 'your account'} · saved just now.`);
+    }
+    saving = false;
+    if (saveAgain) { saveAgain = false; scheduleSave(); }
   };
   const scheduleSave = () => {
     if (!currentUser) return;
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(saveCloud, 700);
+    status('Saving your latest Moga Atlas changes…');
+    saveTimer = setTimeout(saveCloud, 650);
   };
   const finishLogin = async user => {
     currentUser = user;
@@ -418,32 +483,34 @@ init();
     if (error) { status(`Could not load cloud save: ${error.message}`, true); return; }
     const local = getLocalData();
     if (data) {
-      // Merge caught Moga from this browser with the cloud collection; cloud profile wins when present.
-      const merged = { caught: [...new Set([...local.caught, ...(Array.isArray(data.caught) ? data.caught : [])])], profile: Object.keys(data.profile || {}).length ? { ...local.profile, ...data.profile } : local.profile };
-      const changed = JSON.stringify([...local.caught].sort()) !== JSON.stringify([...merged.caught].sort()) || JSON.stringify(local.profile) !== JSON.stringify(merged.profile);
+      const merged = {
+        caught: [...new Set([...local.caught, ...(Array.isArray(data.caught) ? data.caught : [])])],
+        profile: Object.keys(data.profile || {}).length ? { ...local.profile, ...data.profile } : local.profile
+      };
+      const changed = JSON.stringify([...local.caught].sort()) !== JSON.stringify([...merged.caught].sort()) ||
+        JSON.stringify(local.profile) !== JSON.stringify(merged.profile);
       localStorage.setItem('mg-caught', JSON.stringify(merged.caught));
       localStorage.setItem('mg-profile', JSON.stringify(merged.profile));
       await saveCloud();
       if (changed) window.location.reload();
     } else {
-      // First account save: migrate this guest's local collection and profile to the cloud.
       await saveCloud();
-      status('Your guest progress has been transferred to your new cloud account.');
+      status('Your guest progress has been transferred to your cloud account.');
     }
   };
   signUpBtn.addEventListener('click', async () => {
-    if (!supabase) return status('Cloud saving is not configured yet. Add your Supabase project URL and key to the page source.', true);
+    if (!supabase) return status('Cloud saving is not configured.', true);
     const email = emailEl.value.trim(), password = passwordEl.value;
     if (!email || password.length < 6) return status('Enter a valid email and a password of at least 6 characters.', true);
     signUpBtn.disabled = true;
-    const { data, error } = await supabase.auth.signUp({ email, password });
+    const { data, error } = await supabase.auth.signUp({ email, password, options: { emailRedirectTo: siteUrl } });
     signUpBtn.disabled = false;
     if (error) return status(error.message, true);
     if (data.session && data.user) await finishLogin(data.user);
-    else status('Account created. Check your email to confirm, then log in here to sync your guest progress.');
+    else status('Account created. Confirm your email, then log in here to sync your guest progress.');
   });
   signInBtn.addEventListener('click', async () => {
-    if (!supabase) return status('Cloud saving is not configured yet. Add your Supabase project URL and key to the page source.', true);
+    if (!supabase) return status('Cloud saving is not configured.', true);
     const email = emailEl.value.trim(), password = passwordEl.value;
     if (!email || !password) return status('Enter your email and password.', true);
     signInBtn.disabled = true;
@@ -452,18 +519,112 @@ init();
     if (error) return status(error.message, true);
     if (data.user) await finishLogin(data.user);
   });
+  resetBtn.addEventListener('click', async () => {
+    if (!supabase) return status('Cloud saving is not configured.', true);
+    const email = emailEl.value.trim();
+    if (!email) return status('Enter your account email first, then click Forgot password.', true);
+    resetBtn.disabled = true;
+    const { error } = await supabase.auth.resetPasswordForEmail(email, { redirectTo: siteUrl + '?reset-password=1' });
+    resetBtn.disabled = false;
+    if (error) status(error.message, true);
+    else status('Password reset email requested. Check your inbox and spam folder.');
+  });
   signOutBtn.addEventListener('click', async () => {
     if (!supabase) return;
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+    if (error) return status(error.message, true);
     currentUser = null;
     refreshAccountUI();
   });
+  publicToggle.addEventListener('change', () => {
+    const data = getLocalData();
+    data.profile.isPublic = publicToggle.checked;
+    if (!publicToggle.checked) data.profile.shareCollection = false;
+    shareCollectionToggle.disabled = !publicToggle.checked;
+    shareCollectionToggle.checked = !!data.profile.shareCollection;
+    localStorage.setItem('mg-profile', JSON.stringify(data.profile));
+    scheduleSave();
+    copyPublicBtn.hidden = !publicToggle.checked;
+  });
+  shareCollectionToggle.addEventListener('change', () => {
+    const data = getLocalData();
+    data.profile.shareCollection = !!shareCollectionToggle.checked && !!data.profile.isPublic;
+    localStorage.setItem('mg-profile', JSON.stringify(data.profile));
+    scheduleSave();
+  });
+  copyPublicBtn.addEventListener('click', async () => {
+    if (!currentUser) return;
+    const url = siteUrl + '?profile=' + encodeURIComponent(currentUser.id);
+    try {
+      await navigator.clipboard.writeText(url);
+      status('Public profile link copied.');
+    } catch (_) {
+      window.prompt('Copy your public profile link:', url);
+    }
+  });
+  // Public profile view: only data from the explicitly public table is displayed.
+  const profileId = new URLSearchParams(location.search).get('profile');
+  const showPublicProfile = async () => {
+    if (!profileId || !supabase) return;
+    const { data, error } = await supabase.from('public_profiles')
+      .select('display_name,favorite_moga,about_me,accent_color,avatar_data,share_collection,caught_mogas')
+      .eq('user_id', profileId).maybeSingle();
+    if (error || !data) {
+      status('This player profile is private or unavailable.', true);
+      return;
+    }
+    const panel = document.createElement('section');
+    panel.style.cssText = 'max-width:720px;margin:24px auto;padding:24px;border:1px solid #37617d;border-radius:18px;background:#0b2742;color:#eef7ff;text-align:center';
+    if (data.avatar_data) {
+      const img = document.createElement('img');
+      img.src = data.avatar_data; img.alt = 'Player avatar';
+      img.style.cssText = 'width:112px;height:112px;object-fit:cover;border-radius:50%';
+      panel.appendChild(img);
+    }
+    const title = document.createElement('h2'); title.textContent = data.display_name || 'Monster Galaxy Player';
+    const fav = document.createElement('p'); fav.textContent = data.favorite_moga ? 'Favorite Moga: ' + data.favorite_moga : '';
+    const bio = document.createElement('p'); bio.textContent = data.about_me || '';
+    panel.append(title, fav, bio);
+    if (data.share_collection && Array.isArray(data.caught_mogas)) {
+      const collection = document.createElement('p');
+      collection.textContent = `Public collection: ${data.caught_mogas.length} Moga caught`;
+      panel.appendChild(collection);
+      const list = document.createElement('p');
+      list.style.cssText = 'font-size:.9rem;line-height:1.6;overflow-wrap:anywhere';
+      list.textContent = data.caught_mogas.join(' · ');
+      panel.appendChild(list);
+    }
+    const main = document.querySelector('main');
+    if (main) main.prepend(panel);
+    status('Viewing a public Moga Atlas player profile.');
+  };
   window.addEventListener('mg-data-changed', scheduleSave);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveCloud(); });
   if (!configured || !window.supabase) { refreshAccountUI(); return; }
   supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const handlePasswordRecovery = async () => {
+    if (!new URLSearchParams(location.search).has('reset-password')) return;
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) {
+      status('Password reset session was not found. Request a fresh reset email and open its newest link.', true);
+      return;
+    }
+    const newPassword = window.prompt('Enter a new password (at least 6 characters):');
+    if (newPassword === null) return;
+    if (newPassword.length < 6) return status('Password must be at least 6 characters.', true);
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    status(error ? error.message : 'Password updated successfully. You can now use your new password.', !!error);
+    if (!error) history.replaceState(null, '', siteUrl);
+  };
   supabase.auth.getSession().then(async ({ data }) => {
-    if (data.session) await finishLogin(data.session.user);
-    else refreshAccountUI();
+    if (data.session) {
+      await finishLogin(data.session.user);
+      await showPublicProfile();
+    } else {
+      refreshAccountUI();
+      await showPublicProfile();
+    }
+    await handlePasswordRecovery();
   });
   supabase.auth.onAuthStateChange((_event, session) => {
     currentUser = session?.user || null;
