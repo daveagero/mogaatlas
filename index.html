@@ -133,6 +133,14 @@ h1.wordmark span{color:var(--gold)}
 .fan-note{margin-top:30px;text-align:center;font-size:12px;opacity:.7}
 .brand-mark img.atlas-logo{display:block;width:100%;height:auto;margin-top:4px}
 @media(max-width:760px){.brand-mark{width:160px;flex-basis:160px}}
+
+#cloudAccount{margin:16px 0;padding:12px;border:1px solid #28618a;border-radius:12px;background:#0b2341}
+#cloudAccount h3{margin:0 0 6px;font-size:15px}
+#cloudAccount p{margin:5px 0;color:#b4d1e8;font-size:12px}
+#cloudAccount input{display:block;width:100%;margin:8px 0;padding:10px;border:1px solid #445;border-radius:8px;background:#111625;color:#fff;font:inherit}
+.cloud-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.cloud-actions button{min-height:40px;flex:1}
+#cloudStatus{font-size:12px;min-height:18px;color:#b4d1e8}
 </style>
 </head>
 <body>
@@ -177,6 +185,18 @@ h1.wordmark span{color:var(--gold)}
  <label>Accent color<input type="color" id="pColor" value="#ffd166"></label>
  <div id="pStats"></div>
  <p id="pNote" role="status"></p>
+ <section id="cloudAccount" aria-label="Cloud account">
+  <h3>☁️ Cloud save</h3>
+  <p id="cloudStatus">Guest mode — progress is saved in this browser only.</p>
+  <input id="cloudEmail" type="email" autocomplete="email" placeholder="Email address" aria-label="Email address">
+  <input id="cloudPassword" type="password" autocomplete="current-password" placeholder="Password (at least 6 characters)" aria-label="Password">
+  <div class="cloud-actions">
+   <button type="button" class="clear" id="cloudSignUp">Create account</button>
+   <button type="button" class="clear" id="cloudSignIn">Log in</button>
+  </div>
+  <div class="cloud-actions"><button type="button" class="clear" id="cloudSignOut" hidden>Log out</button></div>
+  <p>Guest progress stays on this device. Create an account to back it up and sync it across devices.</p>
+ </section>
  <div class="p-backup"><button type="button" class="clear" id="exportBtn">Export backup</button><label class="clear">Import backup<input type="file" id="importFile" accept=".json,application/json" hidden></label></div>
  <div class="p-actions"><button type="button" class="clear" id="pCancel">Cancel</button><button type="button" class="clear" id="pSave">Save profile</button></div>
 </dialog>
@@ -193,7 +213,7 @@ const CAUGHT_KEY='mg-caught';
 let caught=new Set(), marking=false, canSave=true;
 try{caught=new Set(JSON.parse(localStorage.getItem(CAUGHT_KEY)||'[]'))}catch(e){canSave=false}
 if(caught.delete('Bunyuo bomb'))caught.add('Bunyuobomb');
-function saveCaught(){try{localStorage.setItem(CAUGHT_KEY,JSON.stringify([...caught]))}catch(e){canSave=false}}
+function saveCaught(){try{localStorage.setItem(CAUGHT_KEY,JSON.stringify([...caught]));window.dispatchEvent(new Event('mg-data-changed'))}catch(e){canSave=false}}
 function showProgress(){
  const all=new Set(allData.flatMap(x=>x.all)), n=[...all].filter(m=>caught.has(m)).length;
  $('progress').textContent=`${n} of ${all.size} caught${canSave?'':' (cannot be saved in this view)'}`;
@@ -283,7 +303,7 @@ function setupProfile(){
  $('pSave').addEventListener('click',()=>{
   p={name:$('pName').value.trim(),fav:$('pFav').value.trim(),bio:$('pBio').value.trim(),color:$('pColor').value,pic};
   apply();
-  try{localStorage.setItem(KEY,JSON.stringify(p));box.close()}catch(e){$('pNote').textContent='This view cannot save your profile. Open the file in your browser.'}
+  try{localStorage.setItem(KEY,JSON.stringify(p));window.dispatchEvent(new Event('mg-data-changed'));box.close()}catch(e){$('pNote').textContent='This view cannot save your profile. Open the file in your browser.'}
  });
  $('exportBtn').addEventListener('click',()=>{
   const a=document.createElement('a');
@@ -299,7 +319,7 @@ function setupProfile(){
    d.caught.filter(m=>all.has(m)).forEach(m=>caught.add(m));saveCaught();
    const q=d.profile||{}, str=k=>typeof q[k]==='string'?q[k]:'';
    if(q.name||q.pic||q.bio||q.fav){p={name:str('name'),fav:str('fav'),bio:str('bio'),color:str('color'),pic:/^data:image\//.test(q.pic)?q.pic:''};
-    try{localStorage.setItem(KEY,JSON.stringify(p))}catch(e){canSave=false}}
+    try{localStorage.setItem(KEY,JSON.stringify(p));window.dispatchEvent(new Event('mg-data-changed'))}catch(e){canSave=false}}
    apply();filterAndRender();box.close();
   }catch(e){$('pNote').textContent='That is not a Moga Atlas backup file.'}
   $('importFile').value='';
@@ -333,5 +353,122 @@ function render(q){
  $('results').querySelectorAll('img[data-node]').forEach(i=>i.src=nodeImages[i.dataset.node]);
 }
 init();
+</script>
+<!-- Supabase client. Add your project URL and anon/publishable key in the configuration below. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(() => {
+  // SETUP REQUIRED: replace both placeholders with values from Supabase > Project Settings > API.
+  const SUPABASE_URL = 'https://hxahhibkxtqvtnzibapl.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_25vGwmkF8MzsSOMwHmDKpA_bZrStFQ_';
+  const statusEl = document.getElementById('cloudStatus');
+  const emailEl = document.getElementById('cloudEmail');
+  const passwordEl = document.getElementById('cloudPassword');
+  const signUpBtn = document.getElementById('cloudSignUp');
+  const signInBtn = document.getElementById('cloudSignIn');
+  const signOutBtn = document.getElementById('cloudSignOut');
+  let supabase = null;
+  let currentUser = null;
+  let saveTimer = null;
+  const configured = SUPABASE_URL.startsWith('https://') && !SUPABASE_URL.includes('YOUR_') && SUPABASE_ANON_KEY && !SUPABASE_ANON_KEY.includes('YOUR_');
+  const status = (message, error=false) => { statusEl.textContent = message; statusEl.style.color = error ? '#ff8cae' : '#b4d1e8'; };
+  const getLocalData = () => {
+    let caughtList = [], profile = {};
+    try { caughtList = JSON.parse(localStorage.getItem('mg-caught') || '[]'); } catch (_) {}
+    try { profile = JSON.parse(localStorage.getItem('mg-profile') || '{}'); } catch (_) {}
+    return { caught: Array.isArray(caughtList) ? caughtList : [], profile: profile && typeof profile === 'object' ? profile : {} };
+  };
+  const setLocalData = data => {
+    const current = getLocalData();
+    const validCaught = Array.isArray(data.caught) ? data.caught : [];
+    // Merge collections so logging in never silently removes guest progress.
+    localStorage.setItem('mg-caught', JSON.stringify([...new Set([...current.caught, ...validCaught])]));
+    const cloudProfile = data.profile && typeof data.profile === 'object' ? data.profile : {};
+    const localProfile = current.profile;
+    const profile = Object.keys(cloudProfile).length ? { ...localProfile, ...cloudProfile } : localProfile;
+    localStorage.setItem('mg-profile', JSON.stringify(profile));
+    // Refresh the existing atlas UI from its saved local data.
+    window.location.reload();
+  };
+  const refreshAccountUI = () => {
+    const loggedIn = !!currentUser;
+    signUpBtn.hidden = loggedIn;
+    signInBtn.hidden = loggedIn;
+    signOutBtn.hidden = !loggedIn;
+    emailEl.hidden = loggedIn;
+    passwordEl.hidden = loggedIn;
+    status(loggedIn ? `Cloud sync enabled for ${currentUser.email || 'your account'}.` : (configured ? 'Guest mode — progress is saved in this browser only.' : 'Cloud saving is not configured yet. Guest saving and backups still work.'));
+  };
+  const saveCloud = async () => {
+    if (!currentUser || !supabase) return;
+    const data = getLocalData();
+    const { error } = await supabase.from('player_saves').upsert({ user_id: currentUser.id, caught: data.caught, profile: data.profile, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
+    if (error) status(`Cloud save error: ${error.message}`, true);
+    else status(`Cloud sync enabled for ${currentUser.email || 'your account'} · saved just now.`);
+  };
+  const scheduleSave = () => {
+    if (!currentUser) return;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveCloud, 700);
+  };
+  const finishLogin = async user => {
+    currentUser = user;
+    refreshAccountUI();
+    const { data, error } = await supabase.from('player_saves').select('caught,profile').eq('user_id', user.id).maybeSingle();
+    if (error) { status(`Could not load cloud save: ${error.message}`, true); return; }
+    const local = getLocalData();
+    if (data) {
+      // Merge caught Moga from this browser with the cloud collection; cloud profile wins when present.
+      const merged = { caught: [...new Set([...local.caught, ...(Array.isArray(data.caught) ? data.caught : [])])], profile: Object.keys(data.profile || {}).length ? { ...local.profile, ...data.profile } : local.profile };
+      const changed = JSON.stringify([...local.caught].sort()) !== JSON.stringify([...merged.caught].sort()) || JSON.stringify(local.profile) !== JSON.stringify(merged.profile);
+      localStorage.setItem('mg-caught', JSON.stringify(merged.caught));
+      localStorage.setItem('mg-profile', JSON.stringify(merged.profile));
+      await saveCloud();
+      if (changed) window.location.reload();
+    } else {
+      // First account save: migrate this guest's local collection and profile to the cloud.
+      await saveCloud();
+      status('Your guest progress has been transferred to your new cloud account.');
+    }
+  };
+  signUpBtn.addEventListener('click', async () => {
+    if (!supabase) return status('Cloud saving is not configured yet. Add your Supabase project URL and key to the page source.', true);
+    const email = emailEl.value.trim(), password = passwordEl.value;
+    if (!email || password.length < 6) return status('Enter a valid email and a password of at least 6 characters.', true);
+    signUpBtn.disabled = true;
+    const { data, error } = await supabase.auth.signUp({ email, password });
+    signUpBtn.disabled = false;
+    if (error) return status(error.message, true);
+    if (data.session && data.user) await finishLogin(data.user);
+    else status('Account created. Check your email to confirm, then log in here to sync your guest progress.');
+  });
+  signInBtn.addEventListener('click', async () => {
+    if (!supabase) return status('Cloud saving is not configured yet. Add your Supabase project URL and key to the page source.', true);
+    const email = emailEl.value.trim(), password = passwordEl.value;
+    if (!email || !password) return status('Enter your email and password.', true);
+    signInBtn.disabled = true;
+    const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+    signInBtn.disabled = false;
+    if (error) return status(error.message, true);
+    if (data.user) await finishLogin(data.user);
+  });
+  signOutBtn.addEventListener('click', async () => {
+    if (!supabase) return;
+    await supabase.auth.signOut();
+    currentUser = null;
+    refreshAccountUI();
+  });
+  window.addEventListener('mg-data-changed', scheduleSave);
+  if (!configured || !window.supabase) { refreshAccountUI(); return; }
+  supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  supabase.auth.getSession().then(async ({ data }) => {
+    if (data.session) await finishLogin(data.session.user);
+    else refreshAccountUI();
+  });
+  supabase.auth.onAuthStateChange((_event, session) => {
+    currentUser = session?.user || null;
+    refreshAccountUI();
+  });
+})();
 </script>
 </body></html>
