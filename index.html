@@ -147,7 +147,23 @@ h1.wordmark span{color:var(--gold)}
 #publicProfileControls .public-toggle input{width:18px;height:18px}
 #publicProfileControls .public-help{font-size:.88rem;line-height:1.45;opacity:.85}
 #cloudResetPassword{font-size:.9rem}
-\n</style>
+\n
+/* Compact community leaderboard: keep search immediately accessible. */
+.leaderboard{margin:12px 0 18px;padding:0;overflow:hidden}
+.leaderboard-summary{display:flex;align-items:center;gap:12px;flex-wrap:wrap;list-style:none;cursor:pointer;padding:12px 16px;min-height:48px}
+.leaderboard-summary::-webkit-details-marker{display:none}
+.leaderboard-summary::marker{content:""}
+.leaderboard-summary-title{font-weight:900;color:#ffe071;font-size:15px}
+.leaderboard-summary-action{margin-left:auto;color:#b9d3e5;font-size:12px;font-weight:800}
+.leaderboard[open] .leaderboard-summary{border-bottom:1px solid rgba(125,180,210,.2)}
+.leaderboard[open] .leaderboard-summary-action span{display:inline-block;transform:rotate(180deg)}
+.leaderboard-expanded-title{margin:14px 0 4px;color:#ffe071;font-size:20px}
+.leaderboard > :not(summary){margin-left:16px;margin-right:16px}
+.leaderboard > .leaderboard-intro{margin-top:7px}
+.leaderboard > .lb-join{margin-bottom:14px}
+@media(max-width:600px){.leaderboard-summary{gap:7px;padding:10px 12px}.leaderboard-summary-action{margin-left:0}}
+
+</style>
 
 <style>
 .leaderboard{margin:24px 0;padding:20px;border:1px solid #315b78;border-radius:18px;background:linear-gradient(145deg,rgba(13,39,65,.96),rgba(16,25,48,.96));color:#eef7ff}
@@ -246,8 +262,18 @@ h1.wordmark span{color:var(--gold)}
   <div class="stat"><strong id="levelCount">—</strong><span>Locations with level data</span></div>
   <div class="stat"><strong id="mapCount">—</strong><span>Maps and regions</span></div>
  </section>
- <section class="leaderboard" aria-labelledby="leaderboardTitle">
-  <div class="leaderboard-head"><h2 id="leaderboardTitle">🏆 Community Leaderboard</h2><span class="lb-muted" id="leaderboardUpdated">Loading rankings…</span></div>
+
+ <section class="toolbar" aria-label="Search and filters">
+  <div class="field search-field"><input id="search" type="search" placeholder="Search Moga, node, or encounter note…" list="mogaList" autocomplete="off" aria-label="Search Moga or location"></div>
+  <div class="field"><select id="mapFilter" aria-label="Filter by map"><option value="">All maps</option></select></div>
+  <div class="field"><select id="levelFilter" aria-label="Filter by node level"><option value="">All levels</option><option value="1-20">Levels 1–20</option><option value="21-40">Levels 21–40</option><option value="41-60">Levels 41–60</option><option value="61-80">Levels 61–80</option><option value="81-100">Levels 81–100</option><option value="missing">Level not listed</option></select></div>
+  <div class="field"><select id="rarityFilter" aria-label="Filter by Moga rarity"><option value="">All rarities</option><option value="training">Training</option><option value="beginner">Beginner</option><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="super-rare">Super rare</option><option value="epic">Epic</option><option value="legendary">Legendary</option><option value="none">Rarity not listed</option></select></div>
+  <div class="field"><select id="sort" aria-label="Sort"><option value="">Map order</option><option value="asc">Level: low to high</option><option value="desc">Level: high to low</option></select></div>
+  <button class="clear" id="reset">Reset filters</button>
+ </section>
+ <details class="leaderboard" aria-label="Community leaderboard">
+  <summary class="leaderboard-summary"><span class="leaderboard-summary-title">🏆 Community Leaderboard</span><span class="lb-muted" id="leaderboardUpdated">Loading rankings…</span><span class="leaderboard-summary-action">View rankings <span aria-hidden="true">▾</span></span></summary>
+  <h2 id="leaderboardTitle" class="leaderboard-expanded-title">Community rankings</h2>
   <p class="leaderboard-intro">See how fellow Monster Galaxy collectors are progressing. Only players who opt in appear here.</p>
   <div class="lb-tabs" role="group" aria-label="Leaderboard category">
    <button class="lb-tab" type="button" data-lb="caught" aria-pressed="true">Overall Collector</button>
@@ -262,15 +288,7 @@ h1.wordmark span{color:var(--gold)}
    </table>
   </div>
   <div class="lb-join"><span>Want to appear in the rankings?</span><span>Log in, open your profile, and enable leaderboard participation.</span><button type="button" class="clear" id="leaderboardProfileBtn">Open profile</button></div>
- </section>
- <section class="toolbar" aria-label="Search and filters">
-  <div class="field search-field"><input id="search" type="search" placeholder="Search Moga, node, or encounter note…" list="mogaList" autocomplete="off" aria-label="Search Moga or location"></div>
-  <div class="field"><select id="mapFilter" aria-label="Filter by map"><option value="">All maps</option></select></div>
-  <div class="field"><select id="levelFilter" aria-label="Filter by node level"><option value="">All levels</option><option value="1-20">Levels 1–20</option><option value="21-40">Levels 21–40</option><option value="41-60">Levels 41–60</option><option value="61-80">Levels 61–80</option><option value="81-100">Levels 81–100</option><option value="missing">Level not listed</option></select></div>
-  <div class="field"><select id="rarityFilter" aria-label="Filter by Moga rarity"><option value="">All rarities</option><option value="training">Training</option><option value="beginner">Beginner</option><option value="common">Common</option><option value="uncommon">Uncommon</option><option value="rare">Rare</option><option value="super-rare">Super rare</option><option value="epic">Epic</option><option value="legendary">Legendary</option><option value="none">Rarity not listed</option></select></div>
-  <div class="field"><select id="sort" aria-label="Sort"><option value="">Map order</option><option value="asc">Level: low to high</option><option value="desc">Level: high to low</option></select></div>
-  <button class="clear" id="reset">Reset filters</button>
- </section>
+ </details>
  <div class="caught-bar">
   <button type="button" class="clear" id="markMode" aria-pressed="false">Mark caught Moga</button>
   <label><input type="checkbox" id="needOnly"> Only nodes with Moga I still need</label>
