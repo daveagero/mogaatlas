@@ -294,6 +294,7 @@ h1.wordmark span{color:var(--gold)}
   <div class="lb-join"><span>Want to appear in the rankings?</span><span>Log in, open your profile, and enable leaderboard participation.</span><button type="button" class="clear" id="leaderboardProfileBtn">Open profile</button></div>
  </details>
  <div class="caught-bar">
+  <button type="button" class="clear" id="bulkBtn">Bulk add</button>
   <button type="button" class="clear" id="markMode" aria-pressed="false">Mark caught Moga</button>
   <label><input type="checkbox" id="needOnly"> Only nodes with Moga I still need</label>
   <button type="button" class="clear" id="resetCaught">Reset caught list</button>
@@ -304,6 +305,7 @@ h1.wordmark span{color:var(--gold)}
  <div class="results-head"><h3>Encounter locations</h3><span id="resultCount" aria-live="polite"></span></div>
  <section class="grid" id="results"></section>
  <p class="footer">Data compiled from community lists. Node levels are shown as supplied in the current level reference. Please report corrections before relying on uncertain entries.</p>
+<p style="text-align:center;margin-top:24px"><button type="button" class="clear" id="reportBtn" style="min-height:44px">Report a mistake</button></p>
 <p class="fan-note">Moga Atlas is an unofficial fan project for Monster Galaxy.</p>
 </main>
 <dialog id="profile" aria-labelledby="pTitle">
@@ -957,6 +959,57 @@ window.getMogaAtlasLeaderboardStats = () => {
    mainEmail.value=email.value.trim();
    closeIntro();
    mainReset?.click();
+ });
+})();
+</script>
+<dialog id="bulk" class="mg-box" aria-labelledby="bulkTitle">
+ <h2 id="bulkTitle">Bulk add caught Moga</h2>
+ <label>Names, separated by commas or new lines<textarea id="bulkText" rows="7"></textarea></label>
+ <p id="bulkNote" role="status"></p>
+ <button type="button" class="clear" id="bulkAdd">Add to caught list</button>
+ <button type="button" class="clear" data-close>Close</button>
+</dialog>
+<dialog id="report" class="mg-box" aria-labelledby="repTitle">
+ <h2 id="repTitle">Report a mistake</h2>
+ <label>Node or Moga<input id="repNode" maxlength="80"></label>
+ <label>What is wrong?<textarea id="repText" rows="4" maxlength="500"></textarea></label>
+ <p id="repNote" role="status"></p>
+ <button type="button" class="clear" id="repSend">Send report</button>
+ <button type="button" class="clear" data-close>Close</button>
+</dialog>
+<style>
+.mg-box{width:min(92vw,380px);max-height:88vh;overflow:auto;background:#171d31;color:#fff;border:2px solid var(--gold);border-radius:16px;padding:18px}
+.mg-box label{display:block;margin-bottom:10px}
+.mg-box input,.mg-box textarea{display:block;box-sizing:border-box;width:100%;margin-top:4px;padding:9px;font:inherit;font-size:16px;color:#fff;background:#111625;border:1px solid #445;border-radius:8px}
+.mg-box .clear{min-height:44px;margin-right:8px}
+</style>
+<script>
+(()=>{
+ const el=id=>document.getElementById(id);
+ document.querySelectorAll('.mg-box [data-close]').forEach(b=>b.addEventListener('click',()=>b.closest('dialog').close()));
+ el('bulkBtn').addEventListener('click',()=>{el('bulkNote').textContent='';el('bulk').showModal()});
+ el('bulkAdd').addEventListener('click',()=>{
+  const names=new Map(allData.flatMap(x=>x.all).map(m=>[m.toLowerCase(),m]));
+  const typed=el('bulkText').value.split(/[\n,;]+/).map(t=>t.trim()).filter(Boolean);
+  const unknown=[]; let added=0;
+  typed.forEach(t=>{const m=names.get(t.toLowerCase());if(!m)unknown.push(t);else if(!caught.has(m)){caught.add(m);added++}});
+  if(added){saveCaught();filterAndRender()}
+  el('bulkText').value=unknown.join('\n');
+  el('bulkNote').textContent=`Added ${added} Moga.`+(unknown.length?` ${unknown.length} not recognized, left in the box to fix.`:'');
+ });
+ el('reportBtn').addEventListener('click',()=>{el('repNote').textContent='';el('report').showModal()});
+ el('repSend').addEventListener('click',async()=>{
+  const message=el('repText').value.trim(), node=el('repNode').value.trim();
+  if(!message){el('repNote').textContent='Please describe the mistake.';return}
+  el('repSend').disabled=true;el('repNote').textContent='Sending…';
+  try{
+   const r=await fetch('https://hxahhibkxtqvtnzibapl.supabase.co/rest/v1/reports',{method:'POST',
+    headers:{apikey:'sb_publishable_25vGwmkF8MzsSOMwHmDKpA_bZrStFQ_','Content-Type':'application/json',Prefer:'return=minimal'},
+    body:JSON.stringify({node,message})});
+   if(!r.ok)throw 0;
+   el('repText').value=el('repNode').value='';el('repNote').textContent='Thanks, your report was sent.';
+  }catch(e){el('repNote').textContent='Could not send. Please try again later.'}
+  el('repSend').disabled=false;
  });
 })();
 </script>
