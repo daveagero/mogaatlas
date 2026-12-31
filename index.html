@@ -679,8 +679,9 @@ window.getMogaAtlasLeaderboardStats = () => {
     scheduleSave();
     status(leaderboardOptIn.checked ? 'You are joining the Community Leaderboard…' : 'You are leaving the Community Leaderboard…');
   });
+  let cloudReady = false; // no uploads until the account's save has been checked
   const saveCloud = async () => {
-    if (!currentUser || !supabase) return;
+    if (!currentUser || !supabase || !cloudReady) return;
     if (saving) { saveAgain = true; return; }
     saving = true;
     const data = getLocalData();
@@ -702,12 +703,57 @@ window.getMogaAtlasLeaderboardStats = () => {
     status('Saving your latest Moga Atlas changes…');
     saveTimer = setTimeout(saveCloud, 650);
   };
+  const askGuestMerge = count => new Promise(resolve => {
+    const box = document.createElement('dialog');
+    box.style.cssText = 'max-width:min(90vw,360px);background:#171d31;color:#fff;border:2px solid var(--gold);border-radius:16px;padding:20px';
+    const text = document.createElement('p');
+    text.textContent = `You marked ${count} Moga as a guest. Add them to your account? If you choose not to, the guest list is deleted from this browser.`;
+    box.appendChild(text);
+    [['Add to my account', true], ['Use account save only', false]].forEach(([label, value]) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'clear'; b.textContent = label;
+      b.style.cssText = 'display:block;width:100%;min-height:44px;margin-top:8px';
+      b.addEventListener('click', () => { box.close(); box.remove(); resolve(value); });
+      box.appendChild(b);
+    });
+    box.addEventListener('cancel', e => e.preventDefault());
+    document.body.appendChild(box);
+    box.showModal();
+  });
+  let loggingIn = false;
   const finishLogin = async user => {
+    if (loggingIn) return;
     currentUser = user;
     refreshAccountUI();
     const { data, error } = await supabase.from('player_saves').select('caught,profile').eq('user_id', user.id).maybeSingle();
     if (error) { status(`Could not load cloud save: ${error.message}`, true); return; }
-    const local = getLocalData();
+    let local = getLocalData();
+    const owner = localStorage.getItem('mg-owner');
+    if (owner && owner !== user.id) { // left over from another account
+      localStorage.removeItem('mg-caught'); localStorage.removeItem('mg-profile');
+      local = getLocalData();
+    }
+    if (data && !owner) {
+      const inCloud = new Set(Array.isArray(data.caught) ? data.caught : []);
+      const extra = local.caught.filter(m => !inCloud.has(m));
+      if (extra.length) {
+        loggingIn = true;
+        const merge = await askGuestMerge(extra.length);
+        loggingIn = false;
+        if (merge) {
+          const profile = data.profile && Object.keys(data.profile).length ? data.profile : local.profile;
+          localStorage.setItem('mg-caught', JSON.stringify([...inCloud, ...extra]));
+          localStorage.setItem('mg-profile', JSON.stringify(profile));
+          localStorage.setItem('mg-owner', user.id);
+          cloudReady = true;
+          await saveCloud();
+          window.location.reload();
+          return;
+        }
+      }
+    }
+    localStorage.setItem('mg-owner', user.id);
+    cloudReady = true;
     if (data) {
       // Once an account already has a cloud save, the cloud copy is authoritative.
       // Do NOT union the local and cloud caught lists: doing so resurrects Moga
@@ -774,6 +820,7 @@ window.getMogaAtlasLeaderboardStats = () => {
     clearTimeout(saveTimer);
     localStorage.removeItem('mg-caught');
     localStorage.removeItem('mg-profile');
+    localStorage.removeItem('mg-owner');
     window.location.reload();
   });
   publicToggle.addEventListener('change', () => {
