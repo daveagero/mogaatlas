@@ -758,11 +758,23 @@ window.getMogaAtlasLeaderboardStats = () => {
     else status('Password reset email requested. Check your inbox and spam folder.');
   });
   signOutBtn.addEventListener('click', async () => {
-    if (!supabase) return;
+    if (!supabase || !currentUser) return;
+    signOutBtn.disabled = true;
+    clearTimeout(saveTimer);
+    const fail = message => { signOutBtn.disabled = false; status(message, true); };
+    // Save first, so clearing this browser cannot lose anything.
+    const data = getLocalData();
+    const saved = await supabase.from('player_saves').upsert({
+      user_id: currentUser.id, caught: data.caught, profile: data.profile, updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (saved.error) return fail(`Not logged out, because your latest changes could not be saved: ${saved.error.message}`);
     const { error } = await supabase.auth.signOut();
-    if (error) return status(error.message, true);
+    if (error) return fail(error.message);
     currentUser = null;
-    refreshAccountUI();
+    clearTimeout(saveTimer);
+    localStorage.removeItem('mg-caught');
+    localStorage.removeItem('mg-profile');
+    window.location.reload();
   });
   publicToggle.addEventListener('change', () => {
     const data = getLocalData();
