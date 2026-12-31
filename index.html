@@ -148,6 +148,30 @@ h1.wordmark span{color:var(--gold)}
 #publicProfileControls .public-help{font-size:.88rem;line-height:1.45;opacity:.85}
 #cloudResetPassword{font-size:.9rem}
 \n</style>
+
+<style>
+.leaderboard{margin:24px 0;padding:20px;border:1px solid #315b78;border-radius:18px;background:linear-gradient(145deg,rgba(13,39,65,.96),rgba(16,25,48,.96));color:#eef7ff}
+.leaderboard-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.leaderboard h2{margin:0;color:#ffe071;font-size:clamp(20px,3vw,27px)}
+.leaderboard-intro{margin:7px 0 15px;color:#b9d3e5;font-size:13px}
+.lb-tabs{display:flex;flex-wrap:wrap;gap:7px;margin:12px 0}
+.lb-tab{border:1px solid #47708e;border-radius:999px;padding:8px 12px;background:#102d49;color:#d9efff;font:inherit;font-size:12px;font-weight:800;cursor:pointer}
+.lb-tab[aria-pressed="true"]{background:#ffe071;border-color:#ffe071;color:#17243a}
+.lb-table-wrap{overflow-x:auto}
+.lb-table{width:100%;border-collapse:collapse;min-width:420px;font-size:13px}
+.lb-table th,.lb-table td{padding:11px 9px;border-bottom:1px solid rgba(125,180,210,.18);text-align:left}
+.lb-table th{color:#8edcf3;font-size:11px;text-transform:uppercase;letter-spacing:.06em}
+.lb-table td:first-child{width:48px;font-weight:900;color:#ffe071}
+.lb-table tr:first-child td:first-child{font-size:18px}
+.lb-player{color:#fff;font-weight:800;text-decoration:none}
+.lb-player:hover{text-decoration:underline;color:#ffe071}
+.lb-muted{color:#9db8cb;font-size:12px}
+.lb-empty{padding:18px 10px;text-align:center;color:#b9d3e5}
+.lb-join{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-top:12px;padding:11px;border:1px solid rgba(108,190,225,.25);border-radius:12px;background:rgba(4,20,37,.45);font-size:12px;color:#c5deed}
+#leaderboardOptIn{width:18px;height:18px}
+#leaderboardStatus{min-height:16px;margin-top:8px;font-size:11px;color:#9fc4d9}
+</style>
+
 </head>
 <body>
 <style>
@@ -222,6 +246,23 @@ h1.wordmark span{color:var(--gold)}
   <div class="stat"><strong id="levelCount">—</strong><span>Locations with level data</span></div>
   <div class="stat"><strong id="mapCount">—</strong><span>Maps and regions</span></div>
  </section>
+ <section class="leaderboard" aria-labelledby="leaderboardTitle">
+  <div class="leaderboard-head"><h2 id="leaderboardTitle">🏆 Community Leaderboard</h2><span class="lb-muted" id="leaderboardUpdated">Loading rankings…</span></div>
+  <p class="leaderboard-intro">See how fellow Monster Galaxy collectors are progressing. Only players who opt in appear here.</p>
+  <div class="lb-tabs" role="group" aria-label="Leaderboard category">
+   <button class="lb-tab" type="button" data-lb="caught" aria-pressed="true">Overall Collector</button>
+   <button class="lb-tab" type="button" data-lb="completion" aria-pressed="false">Completionist</button>
+   <button class="lb-tab" type="button" data-lb="legendary" aria-pressed="false">Legend Hunter</button>
+   <button class="lb-tab" type="button" data-lb="epic" aria-pressed="false">Epic Collector</button>
+   <button class="lb-tab" type="button" data-lb="rare" aria-pressed="false">Rare Hunter</button>
+  </div>
+  <div class="lb-table-wrap">
+   <table class="lb-table"><thead><tr><th>Rank</th><th>Player</th><th id="lbMetricHeading">Moga caught</th></tr></thead>
+    <tbody id="leaderboardRows"><tr><td colspan="3" class="lb-empty">Loading community rankings…</td></tr></tbody>
+   </table>
+  </div>
+  <div class="lb-join"><span>Want to appear in the rankings?</span><span>Log in, open your profile, and enable leaderboard participation.</span><button type="button" class="clear" id="leaderboardProfileBtn">Open profile</button></div>
+ </section>
  <section class="toolbar" aria-label="Search and filters">
   <div class="field search-field"><input id="search" type="search" placeholder="Search Moga, node, or encounter note…" list="mogaList" autocomplete="off" aria-label="Search Moga or location"></div>
   <div class="field"><select id="mapFilter" aria-label="Filter by map"><option value="">All maps</option></select></div>
@@ -269,6 +310,8 @@ h1.wordmark span{color:var(--gold)}
   <div id="publicProfileControls" hidden>
    <label class="public-toggle"><input type="checkbox" id="profilePublic"> Make my player profile public</label>
    <label class="public-toggle"><input type="checkbox" id="shareCollection"> Share my caught Moga collection publicly</label>
+   <label class="public-toggle"><input type="checkbox" id="leaderboardOptIn"> Include me in the Community Leaderboard</label>
+   <p class="public-help">Leaderboard participation is separate from public profile and collection sharing. Only your player name and collection statistics are shown; your email and exact caught list stay private.</p>
    <p class="public-help">Your email is never shared. Your caught collection is private unless you enable its separate sharing option. Public profile details include your player name, favorite Moga, About me, accent color and profile picture.</p>
    <div class="cloud-actions"><button type="button" class="clear" id="copyPublicProfile" hidden>Copy public profile link</button></div>
   </div>
@@ -379,7 +422,7 @@ function setupProfile(){
  });
  $('pCancel').addEventListener('click',()=>box.close());
  $('pSave').addEventListener('click',()=>{
-  p={name:$('pName').value.trim(),fav:$('pFav').value.trim(),bio:$('pBio').value.trim(),color:$('pColor').value,pic,isPublic:$('profilePublic').checked,shareCollection:$('shareCollection').checked && $('profilePublic').checked};
+  p={...p,name:$('pName').value.trim(),fav:$('pFav').value.trim(),bio:$('pBio').value.trim(),color:$('pColor').value,pic,isPublic:$('profilePublic').checked,shareCollection:$('shareCollection').checked && $('profilePublic').checked};
   apply();
   try{localStorage.setItem(KEY,JSON.stringify(p));window.dispatchEvent(new Event('mg-data-changed'));box.close()}catch(e){$('pNote').textContent='This view cannot save your profile. Open the file in your browser.'}
  });
@@ -431,6 +474,19 @@ function render(q){
  $('results').querySelectorAll('img[data-node]').forEach(i=>i.src=nodeImages[i.dataset.node]);
 }
 init();
+window.getMogaAtlasLeaderboardStats = () => {
+ const all = [...new Set(allData.flatMap(x => x.all))];
+ const have = new Set(caught);
+ const count = rarity => all.filter(m => mogaRarity[m] === rarity && have.has(m)).length;
+ const total = all.length;
+ return {
+  caught_count: all.filter(m => have.has(m)).length,
+  completion_pct: total ? Number((all.filter(m => have.has(m)).length / total * 100).toFixed(2)) : 0,
+  legendary_count: count('legendary'),
+  epic_count: count('epic'),
+  rare_count: count('rare') + count('super-rare')
+ };
+};
 </script>
 <!-- Supabase client -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -449,7 +505,12 @@ init();
   const publicToggle = document.getElementById('profilePublic');
   const copyPublicBtn = document.getElementById('copyPublicProfile');
   const shareCollectionToggle = document.getElementById('shareCollection');
+  const leaderboardOptIn = document.getElementById('leaderboardOptIn');
   const cloudHelp = document.getElementById('cloudHelp');
+  const leaderboardRows = document.getElementById('leaderboardRows');
+  const leaderboardUpdated = document.getElementById('leaderboardUpdated');
+  const leaderboardMetricHeading = document.getElementById('lbMetricHeading');
+  let leaderboardCategory = 'caught';
   const siteUrl = 'https://daveagero.github.io/mogaatlas/';
   let supabase = null, currentUser = null, saveTimer = null, saving = false, saveAgain = false;
   let suppressReload = false;
@@ -490,6 +551,7 @@ init();
       copyPublicBtn.hidden = !p.isPublic;
       shareCollectionToggle.disabled = !p.isPublic;
       shareCollectionToggle.checked = !!p.shareCollection;
+      leaderboardOptIn.checked = !!p.leaderboardOptIn;
     }
     status(loggedIn ? `Cloud sync enabled for ${currentUser.email || 'your account'}.` : 'Guest mode — progress is saved in this browser only.');
   };
@@ -516,6 +578,87 @@ init();
     if (error) status(`Cloud save worked, but public profile update failed: ${error.message}`, true);
     else copyPublicBtn.hidden = false;
   };
+  const renderLeaderboard = rows => {
+    const config = {
+      caught: { field: 'caught_count', label: 'Moga caught', suffix: ' Moga' },
+      completion: { field: 'completion_pct', label: 'Collection complete', suffix: '%' },
+      legendary: { field: 'legendary_count', label: 'Legendary Moga', suffix: '' },
+      epic: { field: 'epic_count', label: 'Epic Moga', suffix: '' },
+      rare: { field: 'rare_count', label: 'Rare + Super Rare', suffix: '' }
+    }[leaderboardCategory];
+    leaderboardMetricHeading.textContent = config.label;
+    document.querySelectorAll('[data-lb]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.lb === leaderboardCategory)));
+    const sorted = [...(rows || [])].sort((a,b) => {
+      const diff = Number(b[config.field] || 0) - Number(a[config.field] || 0);
+      return diff || String(a.display_name || '').localeCompare(String(b.display_name || ''));
+    }).slice(0, 50);
+    if (!sorted.length) {
+      leaderboardRows.innerHTML = '<tr><td colspan="3" class="lb-empty">No players have joined yet. Be the first collector on the board!</td></tr>';
+      return;
+    }
+    leaderboardRows.innerHTML = sorted.map((r,i) => {
+      const value = Number(r[config.field] || 0);
+      const shown = config.field === 'completion_pct' ? value.toFixed(2) + '%' : value + config.suffix;
+      const safeName = String(r.display_name || 'Monster Galaxy Player').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const playerCell = publicProfileIds.has(r.user_id)
+        ? `<a class="lb-player" href="${siteUrl}?profile=${encodeURIComponent(r.user_id)}">${safeName}</a>`
+        : `<span class="lb-player">${safeName}</span>`;
+      return `<tr><td>${i+1}</td><td>${playerCell}</td><td>${shown}</td></tr>`;
+    }).join('');
+  };
+  let cachedLeaderboardRows = [];
+  let publicProfileIds = new Set();
+  const loadLeaderboard = async () => {
+    if (!supabase) return;
+    const [leaderboardResult, publicProfilesResult] = await Promise.all([
+      supabase.from('leaderboard_entries')
+        .select('user_id,display_name,caught_count,completion_pct,legendary_count,epic_count,rare_count,updated_at')
+        .order('caught_count', { ascending: false }).limit(250),
+      supabase.from('public_profiles').select('user_id')
+    ]);
+    const { data, error } = leaderboardResult;
+    publicProfileIds = new Set((publicProfilesResult.data || []).map(x => x.user_id));
+    if (error) {
+      leaderboardRows.innerHTML = '<tr><td colspan="3" class="lb-empty">Leaderboard setup is not finished yet. Please run the SQL setup in Supabase.</td></tr>';
+      leaderboardUpdated.textContent = 'Setup needed';
+      return;
+    }
+    cachedLeaderboardRows = data || [];
+    renderLeaderboard(cachedLeaderboardRows);
+    leaderboardUpdated.textContent = 'Updated live from player saves';
+  };
+  const saveLeaderboard = async data => {
+    if (!currentUser || !supabase) return;
+    const profile = data.profile || {};
+    if (!profile.leaderboardOptIn) {
+      const { error } = await supabase.from('leaderboard_entries').delete().eq('user_id', currentUser.id);
+      if (error) status(`Could not update leaderboard privacy: ${error.message}`, true);
+      else await loadLeaderboard();
+      return;
+    }
+    const stats = window.getMogaAtlasLeaderboardStats ? window.getMogaAtlasLeaderboardStats() : null;
+    if (!stats) return;
+    const { error } = await supabase.from('leaderboard_entries').upsert({
+      user_id: currentUser.id,
+      display_name: (profile.name || '').trim() || 'Monster Galaxy Player',
+      ...stats,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (error) status(`Cloud save worked, but leaderboard update failed: ${error.message}`, true);
+    else await loadLeaderboard();
+  };
+  document.querySelectorAll('[data-lb]').forEach(b => b.addEventListener('click', () => {
+    leaderboardCategory = b.dataset.lb;
+    renderLeaderboard(cachedLeaderboardRows);
+  }));
+  document.getElementById('leaderboardProfileBtn').addEventListener('click', () => document.getElementById('profileBtn').click());
+  leaderboardOptIn.addEventListener('change', () => {
+    const data = getLocalData();
+    data.profile.leaderboardOptIn = leaderboardOptIn.checked;
+    localStorage.setItem('mg-profile', JSON.stringify(data.profile));
+    scheduleSave();
+    status(leaderboardOptIn.checked ? 'You are joining the Community Leaderboard…' : 'You are leaving the Community Leaderboard…');
+  });
   const saveCloud = async () => {
     if (!currentUser || !supabase) return;
     if (saving) { saveAgain = true; return; }
@@ -527,6 +670,7 @@ init();
     if (error) status(`Cloud save error: ${error.message}`, true);
     else {
       await savePublicProfile(data.profile);
+      await saveLeaderboard(data);
       status(`Cloud sync enabled for ${currentUser.email || 'your account'} · saved just now.`);
     }
     saving = false;
@@ -666,6 +810,7 @@ init();
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') saveCloud(); });
   if (!configured || !window.supabase) { refreshAccountUI(); return; }
   supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  loadLeaderboard();
   const handlePasswordRecovery = async () => {
     if (!new URLSearchParams(location.search).has('reset-password')) return;
     const { data: sessionData } = await supabase.auth.getSession();
@@ -683,6 +828,7 @@ init();
   supabase.auth.getSession().then(async ({ data }) => {
     if (data.session) {
       await finishLogin(data.session.user);
+      await loadLeaderboard();
       await showPublicProfile();
     } else {
       refreshAccountUI();
