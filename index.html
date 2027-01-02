@@ -1060,30 +1060,41 @@ if (MAINTENANCE) {
 #dex .st{color:#ffd166;letter-spacing:2px}#dex .st i{color:#47506b;font-style:normal}
 #dex .sk span{display:inline-block;background:#1f4e86;border-radius:8px;padding:5px 10px;margin:0 6px 6px 0}
 #dex ul{padding-left:18px;margin:0}#dex .clear{min-height:44px;margin:12px 8px 0 0}
+#dex .sh{background:linear-gradient(90deg,#2f6fb5,#1f4e86);font-weight:800;text-transform:uppercase;padding:6px 14px;border-radius:0 8px 8px 0;width:60%;margin:14px 0 8px}
+#dex .sh~div:not(.sk){font-weight:700;font-style:italic}
+#dex .sr{display:flex;align-items:center;gap:10px;margin-top:4px}
+#dex .rp{background:#47506b;border-radius:20px;padding:3px 18px;text-transform:capitalize}
+#dex .rp-training{background:#8b93a7;color:#fff}#dex .rp-beginner{background:#e8ecf5;color:#101528}#dex .rp-common{background:#2fbf5b;color:#101528}#dex .rp-uncommon{background:#6fd0f0;color:#101528}#dex .rp-rare{background:#3b74ff;color:#fff}#dex .rp-super-rare{background:#ff4fa3;color:#fff}#dex .rp-epic{background:#ff8a2a;color:#101528}#dex .rp-legendary{background:#ff3b3b;color:#fff}
 #dex #dexClose{position:sticky;top:0;float:right;width:44px;margin:0}
 </style>
 <script>
 (()=>{
  const DEX={'Black Gold':{about:'Black Gold is one of the most ancient Mogas. Only the chosen few can tame this majestic creature.',attack:5,defense:3,
-  skills:['Piledriver 3','Shining Death 3','Vampire Embrace','Zodiac Weakness','Curse'],evolves:'Drakos',img:'images/dex-black-gold-'}};
+  skills:['Piledriver','Shining Death','Vampire Embrace','Zodiac Weakness','Curse'],evolves:'Drakos',img:'images/dex-black-gold-'}};
  const box=document.getElementById('dex'),body=document.getElementById('dexBody');
  const el=(tag,text,parent=body)=>{const e=document.createElement(tag);if(text)e.textContent=text;parent.appendChild(e);return e};
  const img=(src,alt,cls)=>{const i=el('img');i.src=src;i.alt=alt;if(cls)i.className=cls};
  const stars=(label,n)=>{const p=el('div',label+' ');const s=el('span','★'.repeat(n),p);s.className='st';el('i','★'.repeat(5-n),s)};
+ function statBox(name,d){
+  el('div','Moga Stats').className='sh';
+  if(d){stars('Attack',d.attack);stars('Defense',d.defense)}
+  const r=mogaRarity[name]||'',row=el('div','Rarity ');row.className='sr';
+  el('span',r?r.replace('-',' '):'not listed',row).className='rp rp-'+r;
+ }
  function open(name){
   const d=DEX[name];body.textContent='';
   el('h2',name).id='dexName';
   const sign=mogaSign[name]||'',mythic=signSym[sign]===sign;
-  const info=el('div',[(mogaRarity[name]||'rarity not listed').replace('-',' '),sign&&(mythic?sign:signSym[sign]+' '+sign)].filter(Boolean).join(' · '));
+  const info=el('div',sign?(mythic?sign:signSym[sign]+' '+sign):'');
   info.style.textTransform='capitalize';
   if(mythic&&sign){const ic=el('span','',info);ic.className='sign-ic';ic.dataset.sign=sign}
   if(d){
    img(d.img+'portrait.webp',name,'pt');el('p',d.about);
-   el('h3','Stats');stars('Attack',d.attack);stars('Defense',d.defense);
-   el('h3','Skills');const k=el('div');k.className='sk';d.skills.forEach(x=>el('span',x,k));
+   statBox(name,d);
+   el('h3','Skills');const k=el('div');k.className='sk';d.skills.forEach(x=>el('span',x.replace(/\s+(\d+|[IVX]+|[\u2160-\u217F]+)$/,''),k));
    el('h3','Zodiac strengths and weaknesses');img(d.img+'chart.webp','Zodiac effectiveness chart, weakest to strongest');
    el('h3','Evolves to '+d.evolves);img(d.img+'evolution.webp',d.evolves);
-  } else el('p','More details coming soon.');
+  } else {statBox(name);el('p','More details coming soon.')}
   el('h3','Where to get it');const ul=el('ul');
   allData.filter(x=>x.all.includes(name)||(x.notes||'').includes(name)&&name==='Black Gold').forEach(x=>el('li',`${x.location} · ${x.map} · Level ${x.level??'not listed'}${x.quest.includes(name)?' (quest or event)':''}`,ul));
   const all=el('button','Show all locations');all.type='button';all.className='clear';
